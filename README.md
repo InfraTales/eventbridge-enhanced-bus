@@ -7,6 +7,13 @@ A tested AWS CDK app for the enhanced Amazon EventBridge custom event bus (the `
 
 The bus keeps every event for 7 days. To rebuild the ledger, you add a subscriber that starts in the past. A separate replay API doesn't exist.
 
+The same ordered, deduplicated, replayable shape is what an agent system needs
+from its event backbone: tool calls and state changes arrive once, in order per
+session, and can be replayed to rebuild state after a failure. This repo proves
+that shape on plain order events; [serverless-payment-webhooks](https://github.com/InfraTales/serverless-payment-webhooks)
+is the related InfraTales repo for the inbound side, where duplicate and
+out-of-order webhook deliveries have to be absorbed.
+
 ```
 publisher Lambda --PutEvents--> enhanced bus (7-day retention)
                                   |-- FIFO subscriber ------> ledger Lambda (REQUEST_RESPONSE) --> DynamoDB
@@ -65,7 +72,18 @@ To rebuild the ledger from the bus, deploy with `-c replayFromEpochSeconds=<unix
 
 ## Cost
 
-You pay for the data you publish and deliver, and for retention past the first 24 hours. The bus rounds every event up to a whole KB. At 10 million 1 KB events a month with two subscribers and 7 days of retention, the bus costs about $2.96 a month in us-east-1. At 16 KB per event it's $47.36, while the Classic bus stays at $10.00 for events up to 64 KB. [docs/cost.md](docs/cost.md) shows the math and the sources.
+You pay for the data you publish and deliver, and for retention past the first 24 hours. The bus rounds every event up to a whole KB. At 10 million 1 KB events a month with two subscribers and 7 days of retention, the bus costs about $2.96 a month in us-east-1. At 16 KB per event it's $47.36, while the Classic bus stays at $10.00 for events up to 64 KB. [docs/cost.md](docs/cost.md) shows the math and the sources. Prices are a model read from the AWS Price List API and pricing page on 2026-10-16, not a measured bill — re-check them before relying on the totals.
+
+## When not to use this
+
+- Your events are large: the bus rounds every event up to a whole KB and bills
+  per GB, so at 16 KB per event the Classic bus is already cheaper in the model
+  above — [docs/cost.md](docs/cost.md) has the crossover.
+- You only need simple routing with no ordering, deduplication or replay: the
+  Classic bus does that with fewer moving parts.
+- A subscriber fails repeatedly: events land in its dead-letter queue after the
+  retry policy, and recovery is redrive-by-replay, not an automatic retry —
+  [docs/runbook.md](docs/runbook.md) covers the alarm and the steps.
 
 ## Docs
 
@@ -79,4 +97,4 @@ You can use the code under MIT-0, which asks for no attribution. The full text i
 
 ---
 
-Created by Rahul Ladumor / InfraTales
+Created by [Rahul Ladumor](https://rahulladumor.com) / [InfraTales](https://github.com/InfraTales). More writing at [rahulladumor.com](https://rahulladumor.com).
